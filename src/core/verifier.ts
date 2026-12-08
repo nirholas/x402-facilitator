@@ -9,7 +9,7 @@ import { base, arbitrum, mainnet, baseSepolia, arbitrumSepolia } from 'viem/chai
 
 import type { SupportedChainId, VerifyResult, X402Payment, PaymentRequirements, NormalizedPayment } from '../types/index.js';
 import { getChainConfig } from '../config/chains.js';
-import { getTokenConfig, getTokenDomain, type SettlementScheme } from '../config/tokens.js';
+import { getTokenConfig, getTokenDomain } from '../config/tokens.js';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { networkToChainId } from '../middleware/validate.js';
