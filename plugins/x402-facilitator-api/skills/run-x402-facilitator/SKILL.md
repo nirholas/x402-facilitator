@@ -13,18 +13,18 @@ This plugin is a skill only. There is no MCP server and no published package. Th
 git clone https://github.com/nirholas/x402-facilitator
 cd x402-facilitator
 cp .env.example .env
-npm install
-npm run dev        # tsx watch src/index.ts; npm start runs it once
+pnpm install
+pnpm dev           # tsx watch, reads .env; pnpm start runs it once
 ```
 
 Settings in `.env` (see `.env.example`):
 
 - `FACILITATOR_PRIVATE_KEY` (required): a 32-byte `0x` hex key for the settlement wallet. It pays gas, so it needs a little native balance on each enabled chain. The user creates and funds it. Never ask for it in chat, never print it, never commit `.env`.
-- `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, `ETHEREUM_RPC_URL` (optional): RPC endpoints, with public defaults.
-- `ENABLE_BASE`, `ENABLE_ARBITRUM`, `ENABLE_ETHEREUM` (default true), plus `ENABLE_BASE_SEPOLIA` and `ENABLE_ARBITRUM_SEPOLIA` (default false) for testnets.
+- `BASE_RPC_URL`, `ARBITRUM_RPC_URL`, `ETHEREUM_RPC_URL` (optional): RPC endpoints. Only `BASE_RPC_URL` has a default (`https://mainnet.base.org`); every other chain is skipped unless its RPC URL is set.
+- `ENABLE_BASE` and `ENABLE_BASE_SEPOLIA` (default true), `ENABLE_ARBITRUM`, `ENABLE_ARBITRUM_SEPOLIA` and `ENABLE_ETHEREUM` (default false). A chain also needs its RPC URL.
 - `PORT` (default 3402), `HOST`, `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`, `CORS_ORIGINS`, `LOG_LEVEL`.
 
-Other scripts: `npm test` (vitest), `npm run typecheck`, `npm run lint`, `npm run build`. A `Dockerfile` and `docker-compose.yml` are in the repo root. The README lists a hosted instance at `https://facilitator.three.ws`.
+Other scripts: `pnpm test` (vitest), `pnpm run lint`, `pnpm run build`. A `Dockerfile` and `docker-compose.yml` are in the repo root.
 
 ## HTTP API
 

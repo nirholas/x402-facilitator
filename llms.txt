@@ -1,8 +1,8 @@
 # x402-facilitator
 
-> x402 payment facilitator: verifies and settles EIP-3009 micropayments multichain. v2 facilitator.
+> x402 facilitator: verifies signed x402 payments and settles USDC on Base, Arbitrum and Ethereum with a self-hosted TypeScript service.
 
-x402-facilitator is an open-source repository by nirholas, part of the three.ws ecosystem.
+x402-facilitator is a self-hosted TypeScript service that verifies EIP-3009 USDC payments and settles them on EVM chains. Its license is proprietary (see LICENSE).
 
 ## Docs
 
@@ -10,9 +10,10 @@ x402-facilitator is an open-source repository by nirholas, part of the three.ws 
 - [Supported chains](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#supported-chains)
 - [Quick start](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#quick-start)
 - [API](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#api)
-- [x402Version 2 payload format](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#x402version-2-payload-format)
+- [x402Version 2 payload format](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#x402version-2-payload)
 - [Deployment](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#deployment)
-- [Operator](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#operator)
+- [Configuration](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#configuration)
+- [FAQ](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#faq)
 - [AGENTS.md](https://github.com/nirholas/x402-facilitator/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/x402-facilitator/blob/HEAD/llms-full.txt): the README inlined
 

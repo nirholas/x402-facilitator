@@ -4,17 +4,21 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-x402 payment facilitator - verifies and settles EIP-3009 micropayments multichain. v2 facilitator.
+A self-hosted x402 facilitator (Hono on Node.js, TypeScript). It exposes `/verify`, `/settle`, `/supported`, `/info`, `/health`, `/balances`, `/fees`, `/metrics`, `/status/:txHash` and `/.well-known/x402`, checks EIP-3009 `transferWithAuthorization` signatures for USDC, and settles them from its own gas wallet on Base, Arbitrum and Ethereum.
 
 - Source: https://github.com/nirholas/x402-facilitator
 - Primary language: TypeScript
-- License: Other (see the LICENSE file)
+- License: proprietary, all rights reserved (see the LICENSE file). Do not relicense or add license headers.
 
 ## Repository layout
 
-- `docs/`
-- `src/`
-- `tests/`
+- `src/index.ts`: server entry, route wiring and middleware
+- `src/routes/`: one file per HTTP route
+- `src/core/`: facilitator, verifier and settler logic
+- `src/config/`: env parsing (`env.ts`) and the chain and token tables
+- `tests/`: vitest suites
+- `docs/`: the flow diagram
+- `plugins/`: a Claude Code skill that explains how to run and call the service
 - `README.md`
 - `LICENSE`
 - `package.json`
@@ -42,6 +46,12 @@ pnpm install
 | build image | `docker build .` |
 
 Run the test and lint commands above before you consider a change finished. If a command fails on code you did not touch, say so in your report instead of silently skipping it.
+
+## Notes
+
+- `FACILITATOR_PRIVATE_KEY` is required. `pnpm dev` and `pnpm start` read `.env` automatically. Never print or commit the key.
+- A chain is active only when `ENABLE_<CHAIN>` is true and its RPC URL is set (Base has a default RPC).
+- `pnpm run typecheck` reports existing errors; do not treat them as caused by your change, but add none in files you touch.
 
 ## Conventions
 
