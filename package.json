@@ -1,12 +1,12 @@
 {
   "name": "@threews/x402-facilitator",
   "version": "2.0.0",
-  "description": "three.ws x402 facilitator — verify and settle USDC micropayments on EVM chains",
+  "description": "Self-hosted x402 facilitator: verify EIP-3009 USDC payments and settle them on Base, Arbitrum and Ethereum",
   "main": "src/index.ts",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "start": "tsx --env-file-if-exists=.env src/index.ts",
     "build": "tsup src/index.ts --format esm --dts",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -42,12 +42,18 @@
   },
   "keywords": [
     "x402",
+    "http-402",
     "facilitator",
+    "payments",
     "micropayments",
-    "USDC",
-    "EIP-3009",
-    "Base",
-    "Arbitrum"
+    "usdc",
+    "eip-3009",
+    "base",
+    "arbitrum",
+    "ethereum",
+    "hono",
+    "typescript",
+    "ai-agents"
   ],
   "pnpm": {
     "overrides": {
@@ -59,5 +65,9 @@
       "ws@>=8.0.0 <8.20.1": "^8.21.0",
       "esbuild@>=0.27.3 <0.28.1": "^0.28.1"
     }
+  },
+  "homepage": "https://github.com/nirholas/x402-facilitator#readme",
+  "bugs": {
+    "url": "https://github.com/nirholas/x402-facilitator/issues"
   }
 }

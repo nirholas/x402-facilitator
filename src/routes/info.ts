@@ -4,6 +4,7 @@ import type { Facilitator } from '../core/facilitator.js';
 import type { FacilitatorConfig, FacilitatorInfo, SupportedChainId } from '../types/index.js';
 import { getNetworkName } from '../config/chains.js';
 import { getTokensForChain } from '../config/tokens.js';
+import { FACILITATOR_VERSION } from '../constants.js';
 
 export function createInfoRoute(facilitator: Facilitator, config: FacilitatorConfig): Hono {
   const route = new Hono();
