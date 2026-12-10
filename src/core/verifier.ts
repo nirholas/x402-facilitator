@@ -13,6 +13,7 @@ import { getTokenConfig, getTokenDomain } from '../config/tokens.js';
 import { env } from '../config/env.js';
 import { logger } from '../utils/logger.js';
 import { networkToChainId } from '../middleware/validate.js';
+import { ERC20_TRANSFER_WITH_AUTHORIZATION_ABI, ERC20_PERMIT_ABI } from '../abi/erc20-permit.js';
 
 const chainMap = {
   1: mainnet,
@@ -227,6 +228,12 @@ export class PaymentVerifier {
   }
 }
 
+/**
+ * Check a payment's signature, validity window, on-chain nonce and the payer's
+ * balance. This does NOT bind the payment to any requirements: it accepts a
+ * well-signed payment to any recipient for any amount. Callers that decide
+ * whether a resource was paid for must use verifyPaymentForRequirements.
+ */
 export async function verifyPayment(payment: X402Payment, tokenFromRequirements?: Address): Promise<VerifyResult> {
   const normalized = normalizePayment(payment, tokenFromRequirements);
   const { chainId, authorization, signature, scheme, permit, token } = normalized;
@@ -280,6 +287,30 @@ export async function verifyPayment(payment: X402Payment, tokenFromRequirements?
     if (!valid) return { valid: false, reason: 'Invalid signature' };
 
     const client = getClient(chainId);
+
+    // Replay guard: a signature whose nonce is already spent on-chain can never
+    // settle, so it must not verify either (a resource server that serves on
+    // /verify would otherwise serve the same payment again).
+    if (scheme === 'eip2612' && permit) {
+      const onChainNonce = await client.readContract({
+        address: token,
+        abi: ERC20_PERMIT_ABI,
+        functionName: 'nonces',
+        args: [permit.owner],
+      }) as bigint;
+      if (onChainNonce !== permit.nonce) {
+        return { valid: false, reason: onChainNonce > permit.nonce ? 'Permit nonce already used' : 'Permit nonce is not the next nonce' };
+      }
+    } else {
+      const used = await client.readContract({
+        address: token,
+        abi: ERC20_TRANSFER_WITH_AUTHORIZATION_ABI,
+        functionName: 'authorizationState',
+        args: [authorization.from, authorization.nonce],
+      }) as boolean;
+      if (used) return { valid: false, reason: 'Authorization nonce already used' };
+    }
+
     const balance = await client.readContract({
       address: token,
       abi: [{ inputs: [{ name: 'account', type: 'address' }], name: 'balanceOf', outputs: [{ name: '', type: 'uint256' }], stateMutability: 'view', type: 'function' }],

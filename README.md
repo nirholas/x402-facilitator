@@ -124,7 +124,11 @@ No. The buyer signs an EIP-3009 `transferWithAuthorization` message off-chain an
 
 ### What does `/verify` check?
 
-The EIP-712 signature against the payer's address, the validity window (`validAfter` and `validBefore`), that the chain, asset, recipient and amount match the `paymentRequirements`, that the requirement has not expired, and that the payer's token balance covers the amount. `/settle` runs the same checks and then sends the transaction.
+The EIP-712 signature against the payer's address, the validity window (`validAfter` and `validBefore`), that the chain, asset, recipient and amount match the `paymentRequirements`, that the requirement has not expired, that the signed nonce has not already been used on-chain (so a settled authorization never verifies again), and that the payer's token balance covers the amount. `paymentRequirements` is mandatory: the library's `Facilitator.verify` and `Facilitator.settle` fail closed without it. `/settle` runs the same checks and then sends the transaction.
+
+### What does a failed `/settle` tell me?
+
+`errorReason`, plus `failedStep` (`verify`, `permit` or `transfer`), any transaction hash that was sent (`transaction`, and `permitTransaction` for EIP-2612 settlement through the library), and `nonceConsumed`: `false` means the same signature can be retried, `true` means it can never settle again. `nonceConsumed` is left out when the state is unknown, for example when a receipt wait timed out; check the chain before retrying.
 
 ### How do I run my own facilitator?
 

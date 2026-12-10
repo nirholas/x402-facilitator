@@ -89,10 +89,10 @@ export interface PaymentRequirements {
   expiry?: number;
 }
 
-/** x402 v2 verify response — includes accepted field */
+/** x402 verify response, as POST /verify returns it (`valid` mirrors `isValid`). */
 export type VerifyResponse =
-  | { isValid: true; payer: Address; accepted: Record<string, unknown> }
-  | { isValid: false; invalidReason: string; invalidMessage?: string };
+  | { valid: true; isValid: true; payer: Address }
+  | { valid: false; isValid: false; invalidReason: string; invalidMessage?: string };
 
 /** Result of on-chain settlement */
 export interface SettleResult {
@@ -104,10 +104,29 @@ export interface SettleResult {
   blockNumber?: number;
 }
 
-/** x402 settle response */
+/** Which step of a settlement failed. */
+export type SettlementStep = 'verify' | 'permit' | 'transfer';
+
+/**
+ * x402 settle response.
+ *
+ * EIP-2612 settlement is two transactions (permit, then transferFrom), so both
+ * hashes are returned. On failure, `failedStep` names the step that failed and
+ * `nonceConsumed` says whether the payer's signed nonce was spent on-chain:
+ * false means the same signature can be retried, true means it can never
+ * settle again. `nonceConsumed` is omitted when the state is unknown (for
+ * example a receipt wait that timed out); check the chain before retrying.
+ */
 export type SettleResponse =
-  | { success: true; transaction: Hex; network: string; payer: Address }
-  | { success: false; errorReason: string };
+  | { success: true; transaction: Hex; network: string; payer: Address; permitTransaction?: Hex }
+  | {
+      success: false;
+      errorReason: string;
+      failedStep?: SettlementStep;
+      transaction?: Hex;
+      permitTransaction?: Hex;
+      nonceConsumed?: boolean;
+    };
 
 /** Chain configuration */
 export interface ChainConfig {

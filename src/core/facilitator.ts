@@ -11,11 +11,14 @@ import type {
   SupportedChainId,
   VerifyResponse,
   X402Payment,
+  X402PaymentV1,
   PaymentRequirements,
+  PermitAuthorization,
+  SettlementStep,
+  VerifyResult,
 } from '../types/index.js';
 import { ERC20_TRANSFER_WITH_AUTHORIZATION_ABI, ERC20_PERMIT_ABI } from '../abi/erc20-permit.js';
-import { getTokenConfig } from '../config/tokens.js';
-import { verifyPayment, verifyPaymentForRequirements } from './verifier.js';
+import { verifyPaymentForRequirements } from './verifier.js';
 import { logger } from '../utils/logger.js';
 import { metrics } from '../utils/metrics.js';
 
@@ -49,6 +52,12 @@ function decomposeSignature(signature: Hex): { v: number; r: Hex; s: Hex } {
 }
 
 /**
+ * The flat v1 shape settle() executes. The settle route flattens v2 payloads
+ * into it, so x402Version may be absent.
+ */
+export type SettlementPayment = Omit<X402PaymentV1, 'x402Version'> & { x402Version?: 1 };
+
+/**
  * Facilitator — orchestrates payment verification and on-chain settlement.
  */
 export class Facilitator {
@@ -80,18 +89,20 @@ export class Facilitator {
   }
 
   /**
-   * Verify a payment without settling.
+   * Verify a payment against the resource server's requirements without
+   * settling. Requirements are mandatory: without them there is nothing to bind
+   * the payment to (recipient, amount, asset, chain), so the call fails closed.
    */
   async verify(
     payment: X402Payment,
-    requirements?: PaymentRequirements,
+    requirements: PaymentRequirements,
   ): Promise<VerifyResponse> {
     const start = Date.now();
 
     try {
-      const result = requirements
-        ? await verifyPaymentForRequirements(payment, requirements)
-        : await verifyPayment(payment);
+      const result: VerifyResult = !requirements
+        ? { valid: false, reason: 'Payment requirements are required' }
+        : this.checkPermitSpender(payment) ?? await verifyPaymentForRequirements(payment, requirements);
 
       metrics.verifyRequests.inc({ valid: String(result.valid) });
       metrics.verifyLatency.observe(Date.now() - start);
@@ -101,7 +112,7 @@ export class Facilitator {
         return { valid: false, isValid: false, invalidReason: result.reason ?? 'Unknown' };
       }
 
-      return { valid: true, isValid: true, payer: result.signer ?? payment.authorization.from };
+      return { valid: true, isValid: true, payer: result.signer as Address };
     } catch (error: unknown) {
       metrics.verifyErrors.inc();
       const message = error instanceof Error ? error.message : 'Unknown error';
@@ -111,14 +122,47 @@ export class Facilitator {
   }
 
   /**
-   * Verify and settle a payment on-chain.
+   * An EIP-2612 settlement calls transferFrom as this facilitator, so the permit
+   * must name this facilitator as spender. Otherwise the permit would be mined
+   * (spending the payer's nonce) and transferFrom would then revert.
+   */
+  private checkPermitSpender(payment: X402Payment): VerifyResult | null {
+    if (payment.x402Version === 2 || payment.scheme !== 'eip2612' || !payment.permit) return null;
+    if (payment.permit.spender.toLowerCase() !== this.address.toLowerCase()) {
+      return { valid: false, reason: 'Permit spender is not this facilitator' };
+    }
+    return null;
+  }
+
+  /** Whether the owner's on-chain permit nonce has moved past the signed one. */
+  private async permitNonceConsumed(
+    publicClient: PublicClient,
+    token: Address,
+    permit: PermitAuthorization,
+  ): Promise<boolean> {
+    const onChainNonce = await publicClient.readContract({
+      address: token,
+      abi: ERC20_PERMIT_ABI,
+      functionName: 'nonces',
+      args: [permit.owner],
+    }) as bigint;
+    return onChainNonce > permit.nonce;
+  }
+
+  /**
+   * Verify and settle a payment on-chain. A failure response says which step
+   * failed and whether the payer's signed nonce was spent (see SettleResponse).
    */
   async settle(
-    payment: X402Payment,
-    requirements?: PaymentRequirements,
+    payment: SettlementPayment,
+    requirements: PaymentRequirements,
   ): Promise<SettleResponse> {
     const start = Date.now();
-    const nonceKey = `${payment.chainId}:${payment.authorization.from}:${payment.authorization.nonce}`;
+    // Same scheme rule as the verifier, so settlement executes exactly what was verified.
+    const permit = payment.scheme === 'eip2612' ? payment.permit : undefined;
+    const nonceKey = permit
+      ? `${payment.chainId}:permit:${permit.owner.toLowerCase()}:${permit.nonce}`
+      : `${payment.chainId}:${payment.authorization.from.toLowerCase()}:${payment.authorization.nonce}`;
 
     if (this.inflightNonces.has(nonceKey)) {
       return { success: false, errorReason: 'Settlement already in progress for this nonce' };
@@ -126,13 +170,19 @@ export class Facilitator {
 
     this.inflightNonces.add(nonceKey);
 
+    let step: SettlementStep = permit ? 'permit' : 'transfer';
+    let permitHash: Hex | undefined;
+    let permitMined = false;
+    let txHash: Hex | undefined;
+
     try {
       // Step 1: Verify
-      const verification = await this.verify(payment, requirements);
+      const verification = await this.verify(payment as X402Payment, requirements);
       if (!verification.isValid) {
         metrics.settleRejected.inc();
         return {
           success: false,
+          failedStep: 'verify',
           errorReason: `Verification failed: ${'invalidReason' in verification ? verification.invalidReason : 'Unknown'}`,
         };
       }
@@ -146,47 +196,44 @@ export class Facilitator {
 
       const { v, r, s } = decomposeSignature(payment.signature);
 
-      // Determine settlement scheme from token config or payment
-      const tokenConfig = getTokenConfig(payment.chainId, payment.token);
-      const scheme = payment.scheme ?? tokenConfig?.scheme ?? 'eip3009';
-
-      let txHash: Hex;
-
-      if (scheme === 'eip2612' && payment.permit) {
+      if (permit) {
         // EIP-2612: permit() + transferFrom() in two transactions
-        const permitHash = await (walletClient as any).writeContract({
+        permitHash = await (walletClient as any).writeContract({
           address: payment.token,
           abi: ERC20_PERMIT_ABI,
           functionName: 'permit',
-          args: [
-            payment.permit.owner,
-            payment.permit.spender,
-            payment.permit.value,
-            payment.permit.deadline,
-            v,
-            r,
-            s,
-          ],
+          args: [permit.owner, permit.spender, permit.value, permit.deadline, v, r, s],
         }) as Hex;
 
         // Wait for permit to confirm before transferFrom
-        await publicClient.waitForTransactionReceipt({
+        const permitReceipt = await publicClient.waitForTransactionReceipt({
           hash: permitHash,
           confirmations: 1,
           timeout: 60_000,
         });
 
+        if (permitReceipt.status !== 'success') {
+          metrics.settleFailed.inc({ chainId: String(payment.chainId) });
+          const nonceConsumed = await this.permitNonceConsumed(publicClient, payment.token, permit);
+          logger.warn({ permitHash, chainId: payment.chainId, nonceConsumed }, 'Permit tx reverted');
+          return {
+            success: false,
+            errorReason: 'Permit transaction reverted on-chain',
+            failedStep: 'permit',
+            permitTransaction: permitHash,
+            nonceConsumed,
+          };
+        }
+
+        permitMined = true;
+        step = 'transfer';
         logger.info({ permitHash, chainId: payment.chainId }, 'Permit tx confirmed');
 
         txHash = await (walletClient as any).writeContract({
           address: payment.token,
           abi: ERC20_PERMIT_ABI,
           functionName: 'transferFrom',
-          args: [
-            payment.permit.owner,
-            payment.permit.to,
-            payment.permit.value,
-          ],
+          args: [permit.owner, permit.to, permit.value],
         }) as Hex;
       } else {
         // EIP-3009: single transferWithAuthorization call
@@ -211,7 +258,7 @@ export class Facilitator {
       logger.info({ txHash, chainId: payment.chainId }, 'Settlement tx submitted');
 
       const receipt = await publicClient.waitForTransactionReceipt({
-        hash: txHash,
+        hash: txHash!,
         confirmations: 1,
         timeout: 60_000,
       });
@@ -221,20 +268,41 @@ export class Facilitator {
         metrics.settleLatency.observe(Date.now() - start);
         return {
           success: true,
-          txHash,
-          transaction: txHash,
+          transaction: txHash!,
           network: this.getNetworkForChain(payment.chainId),
-          payer: payment.authorization.from,
+          payer: permit ? permit.owner : payment.authorization.from,
+          ...(permitHash ? { permitTransaction: permitHash } : {}),
         };
       }
 
       metrics.settleFailed.inc({ chainId: String(payment.chainId) });
-      return { success: false, errorReason: 'Transaction reverted on-chain' };
+      return {
+        success: false,
+        errorReason: permit
+          ? 'transferFrom reverted on-chain after the permit was mined'
+          : 'Transaction reverted on-chain',
+        failedStep: 'transfer',
+        transaction: txHash!,
+        ...(permitHash ? { permitTransaction: permitHash } : {}),
+        // A reverted transferWithAuthorization rolls its nonce back; a mined
+        // permit has spent the permit nonce whatever transferFrom did.
+        nonceConsumed: Boolean(permit),
+      };
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Unknown settlement error';
-      logger.error({ error: message }, 'Settlement failed');
+      logger.error({ error: message, step, permitHash, txHash }, 'Settlement failed');
       metrics.settleFailed.inc({ chainId: String(payment.chainId) });
-      return { success: false, errorReason: message };
+      // Known only when nothing was submitted (false) or the permit was mined
+      // (true); a submitted transaction with no receipt is left unknown.
+      const nonceConsumed = permitMined ? true : (permit ? permitHash : txHash) ? undefined : false;
+      return {
+        success: false,
+        errorReason: message,
+        failedStep: step,
+        ...(txHash ? { transaction: txHash } : {}),
+        ...(permitHash ? { permitTransaction: permitHash } : {}),
+        ...(nonceConsumed === undefined ? {} : { nonceConsumed }),
+      };
     } finally {
       this.inflightNonces.delete(nonceKey);
     }

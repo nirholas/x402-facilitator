@@ -3,8 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { z } from 'zod';
 import type { Hex, Address } from 'viem';
 
-import type { Facilitator } from '../core/facilitator.js';
-import type { X402Payment, PaymentRequirements, SupportedChainId } from '../types/index.js';
+import type { Facilitator, SettlementPayment } from '../core/facilitator.js';
+import type { PaymentRequirements, SupportedChainId } from '../types/index.js';
 import { paymentPayloadSchema, paymentRequiredSchema, decodePaymentPayload, networkToChainId } from '../middleware/validate.js';
 
 const settleBodySchema = z.object({
@@ -21,7 +21,7 @@ const settleBodySchema = z.object({
 function toX402Payment(
   raw: z.infer<typeof paymentPayloadSchema>,
   requirements: z.infer<typeof paymentRequiredSchema>,
-): X402Payment {
+): SettlementPayment {
   const v2 = raw.x402Version === 2;
   const authorization = v2 ? raw.payload.authorization : raw.authorization;
   return {
@@ -36,7 +36,7 @@ function toX402Payment(
       nonce: authorization.nonce as Hex,
     },
     signature: (v2 ? raw.payload.signature : raw.signature) as Hex,
-  } as X402Payment;
+  };
 }
 
 function toPaymentRequirements(raw: z.infer<typeof paymentRequiredSchema>): PaymentRequirements {

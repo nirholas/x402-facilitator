@@ -8,12 +8,25 @@ import type { PaymentRequirements, X402Payment } from '../../src/types/index.js'
 // ---------------------------------------------------------------------------
 
 const mockVerifyTypedData = vi.fn<(...args: unknown[]) => Promise<boolean>>();
+// On-chain reads the verifier makes: the payer's balance and whether the
+// EIP-3009 authorization nonce has already been used.
+let authorizationUsed = false;
+const mockReadContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+  if (functionName === 'balanceOf') return 10_000_000n;
+  if (functionName === 'authorizationState') return authorizationUsed;
+  throw new Error(`unexpected read: ${functionName}`);
+});
+const mockWriteContract = vi.fn(async () => '0x' + 'aa'.repeat(32));
 vi.mock('viem', async () => {
   const actual = await vi.importActual<typeof import('viem')>('viem');
   return {
     ...actual,
     verifyTypedData: (...args: unknown[]) => mockVerifyTypedData(...args),
-    createPublicClient: () => ({ readContract: async () => 10_000_000n }),
+    createPublicClient: () => ({
+      readContract: mockReadContract,
+      waitForTransactionReceipt: async () => ({ status: 'success' }),
+    }),
+    createWalletClient: () => ({ writeContract: mockWriteContract }),
   };
 });
 
@@ -23,6 +36,9 @@ vi.mock('../../src/utils/metrics.js', () => ({
     verifyLatency: { observe: vi.fn() },
     verifyErrors: { inc: vi.fn() },
     settleRejected: { inc: vi.fn() },
+    settleSuccess: { inc: vi.fn() },
+    settleFailed: { inc: vi.fn() },
+    settleLatency: { observe: vi.fn() },
   },
 }));
 
@@ -116,6 +132,8 @@ describe('Facilitator.verify requirements binding', () => {
   beforeEach(() => {
     mockVerifyTypedData.mockReset();
     mockVerifyTypedData.mockResolvedValue(true);
+    mockWriteContract.mockClear();
+    authorizationUsed = false;
     facilitator = new Facilitator({
       privateKey: '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80',
       chains: [{ chainId: 8453, rpcUrl: 'https://base.example.com' }],
@@ -145,5 +163,46 @@ describe('Facilitator.verify requirements binding', () => {
       makeRequirements({ asset: '0xdAC17F958D2ee523a2206206994597C13D831ec7' }),
     );
     expect(res).toMatchObject({ isValid: false, invalidReason: 'Asset mismatch' });
+  });
+
+  it('rejects a payment on a different chain than required', async () => {
+    const res = await facilitator.verify(makePayment(), makeRequirements({ chainId: 42161 }));
+    expect(res).toMatchObject({ isValid: false, invalidReason: 'Chain ID mismatch' });
+  });
+
+  // Regression for #3: verify and settle fell back to a payload-only check when
+  // no requirements were passed, so a library caller got isValid for any
+  // well-signed payment. Both now fail closed.
+  it('fails closed when verify is called without requirements', async () => {
+    const res = await (facilitator.verify as (p: X402Payment) => ReturnType<Facilitator['verify']>)(makePayment());
+    expect(res).toMatchObject({ isValid: false, invalidReason: 'Payment requirements are required' });
+  });
+
+  it('fails closed when settle is called without requirements and sends nothing', async () => {
+    const res = await (facilitator.settle as (p: X402Payment) => ReturnType<Facilitator['settle']>)(makePayment());
+    expect(res.success).toBe(false);
+    expect(mockWriteContract).not.toHaveBeenCalled();
+  });
+
+  it('settles a payment that satisfies the requirements', async () => {
+    const res = await facilitator.settle(makePayment(), makeRequirements());
+    expect(res.success).toBe(true);
+    expect(mockWriteContract).toHaveBeenCalledTimes(1);
+  });
+
+  // Replay: an EIP-3009 authorization that was already settled must not verify
+  // again, or a resource server that serves on /verify could be paid once and
+  // serve many times.
+  it('rejects an authorization whose nonce was already used on-chain', async () => {
+    authorizationUsed = true;
+    const res = await facilitator.verify(makePayment(), makeRequirements());
+    expect(res).toMatchObject({ isValid: false, invalidReason: 'Authorization nonce already used' });
+  });
+
+  it('does not settle a replayed authorization', async () => {
+    authorizationUsed = true;
+    const res = await facilitator.settle(makePayment(), makeRequirements());
+    expect(res.success).toBe(false);
+    expect(mockWriteContract).not.toHaveBeenCalled();
   });
 });
