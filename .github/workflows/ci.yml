@@ -16,7 +16,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 9
+          version: 10.20.0
 
       - uses: actions/setup-node@v7
         with:
@@ -28,12 +28,17 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build
+        run: pnpm build
+
       - name: Test
         run: pnpm test
 
       - name: Audit
         run: pnpm audit --audit-level=high
-        continue-on-error: true
 
   docker:
     name: Docker Build
@@ -50,16 +55,18 @@ jobs:
           docker run -d \
             --name test-facilitator \
             -p 3402:3402 \
-            -e FACILITATOR_PRIVATE_KEY=0x0000000000000000000000000000000000000000000000000000000000000001 \
-            -e BASE_RPC_URL=https://mainnet.base.org \
+            -e FACILITATOR_PRIVATE_KEY=0x$(openssl rand -hex 32) \
+            -e ENABLE_BASE_SEPOLIA=true \
+            -e BASE_SEPOLIA_RPC_URL=https://sepolia.base.org \
             -e PORT=3402 \
             x402-facilitator:test
 
           # Wait for startup
-          sleep 5
+          sleep 20
 
-          # Health check
+          # Liveness (readiness needs a funded wallet, which CI does not have)
           curl -f http://localhost:3402/health || exit 1
+          curl -f http://localhost:3402/supported || exit 1
 
           # Cleanup
           docker stop test-facilitator
