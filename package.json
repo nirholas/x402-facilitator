@@ -10,7 +10,7 @@
     "build": "tsup src/index.ts --format esm --target node22 --clean",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src/ tests/",
+    "lint": "eslint src/ tests/ scripts/",
     "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {

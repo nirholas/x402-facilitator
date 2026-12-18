@@ -4,7 +4,7 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-A self-hosted x402 facilitator (Hono on Node.js, TypeScript). It exposes `/verify`, `/settle`, `/supported`, `/info`, `/health`, `/balances`, `/fees`, `/metrics`, `/status/:txHash` and `/.well-known/x402`, checks EIP-3009 `transferWithAuthorization` signatures for USDC, and settles them from its own gas wallet on Base, Arbitrum and Ethereum.
+A self-hosted x402 v2 facilitator (Hono on Node.js, TypeScript). `/verify`, `/settle` and `/supported` follow the x402 v2 spec section 7; verification and settlement are `@x402/evm`'s `ExactEvmScheme` inside `@x402/core`'s `x402Facilitator` (2.34.0). It settles USDC through EIP-3009 from its own gas wallet on Base, Arbitrum and Ethereum. Do not reintroduce hand-written signature verification: extend `src/core/service.ts` (request checks) or `src/core/signer.ts` (broadcasting) instead. The correctness checklist is nirholas/agenti `docs/x402-correctness.md`; `tests/unit/attacks.test.ts` covers its attack table.
 
 - Source: https://github.com/nirholas/x402-facilitator
 - Primary language: TypeScript
@@ -12,12 +12,18 @@ A self-hosted x402 facilitator (Hono on Node.js, TypeScript). It exposes `/verif
 
 ## Repository layout
 
-- `src/index.ts`: server entry, route wiring and middleware
-- `src/routes/`: one file per HTTP route
-- `src/core/`: facilitator, verifier and settler logic
-- `src/config/`: env parsing (`env.ts`) and the chain and token tables
-- `tests/`: vitest suites
+- `src/index.ts`: entry (env, gas check, serve)
+- `src/app.ts`: Hono routes
+- `src/core/service.ts`: request parsing, allowlist, duplicate guard, attestation
+- `src/core/signer.ts`: per-network signer that signs locally and never loses a broadcast hash
+- `src/core/gas-monitor.ts`: which networks the gas wallet can pay for
+- `src/core/attestation.ts`: optional Ed25519 + ML-DSA-65 settlement attestation
+- `src/config/`: env parsing and the network/USDC table
+- `tests/unit/`: vitest suites against an in-memory JSON-RPC node (`tests/helpers/mock-chain.ts`)
+- `tests/fork/`: Base mainnet fork test, runs when `FORK_RPC_URL` is set
+- `scripts/`: `measure-gas.ts` (read-only) and `first-payment.ts` (moves real USDC)
 - `docs/`: the flow diagram
+- `MAINNET.md`: go-live checklist
 - `plugins/`: a Claude Code skill that explains how to run and call the service
 - `README.md`
 - `LICENSE`
@@ -50,8 +56,9 @@ Run the test and lint commands above before you consider a change finished. If a
 ## Notes
 
 - `FACILITATOR_PRIVATE_KEY` is required. `pnpm dev` and `pnpm start` read `.env` automatically. Never print or commit the key.
-- A chain is active only when `ENABLE_<CHAIN>` is true and its RPC URL is set (Base has a default RPC).
-- `pnpm run typecheck` reports existing errors; do not treat them as caused by your change, but add none in files you touch.
+- A network is active only when `ENABLE_<NETWORK>` is true and its RPC URL is set. Nothing is enabled by default.
+- `pnpm run typecheck`, `pnpm run lint` and `pnpm test` are clean; keep them that way.
+- Never broadcast through anything but `createNetworkSigner`, and never return a settle failure with an empty `transaction` after a broadcast.
 
 ## Conventions
 

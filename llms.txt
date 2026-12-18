@@ -1,19 +1,19 @@
 # x402-facilitator
 
-> x402 facilitator: verifies signed x402 payments and settles USDC on Base, Arbitrum and Ethereum with a self-hosted TypeScript service.
+> x402 facilitator: verifies signed x402 v2 payments and settles USDC (EIP-3009) on Base, Arbitrum and Ethereum with a self-hosted TypeScript service.
 
-x402-facilitator is a self-hosted TypeScript service that verifies EIP-3009 USDC payments and settles them on EVM chains. Its license is proprietary (see LICENSE).
+x402-facilitator is a self-hosted x402 v2 facilitator built on @x402/core and @x402/evm 2.34.0 that verifies EIP-3009 USDC payments and settles them on Base, Arbitrum and Ethereum from its own gas wallet. Its license is proprietary (see LICENSE).
 
 ## Docs
 
 - [README](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md): install, usage and reference
-- [Supported chains](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#supported-chains)
-- [Quick start](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#quick-start)
+- [Networks and asset](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#networks-and-asset)
+- [Quick start](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#quick-start-base-sepolia)
 - [API](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#api)
-- [x402Version 2 payload format](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#x402version-2-payload)
+- [Going live on mainnet](https://github.com/nirholas/x402-facilitator/blob/HEAD/MAINNET.md)
 - [Deployment](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#deployment)
 - [Configuration](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#configuration)
-- [FAQ](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#faq)
+- [Post-quantum: what is and is not covered](https://github.com/nirholas/x402-facilitator/blob/HEAD/README.md#post-quantum-what-is-and-is-not-covered)
 - [AGENTS.md](https://github.com/nirholas/x402-facilitator/blob/HEAD/AGENTS.md): guidance for coding agents
 - [Full text for LLMs](https://github.com/nirholas/x402-facilitator/blob/HEAD/llms-full.txt): the README inlined
 
