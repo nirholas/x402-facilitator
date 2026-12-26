@@ -15,11 +15,11 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",
-    "@noble/post-quantum": "0.8.0",
-    "@x402/core": "2.34.0",
-    "@x402/evm": "2.34.0",
-    "hono": "^5.0.3",
-    "viem": "^2.58.14",
+    "@noble/post-quantum": "0.8.1",
+    "@x402/core": "2.35.0",
+    "@x402/evm": "2.35.0",
+    "hono": "^5.0.5",
+    "viem": "^2.58.15",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -29,8 +29,8 @@
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0",
-    "vite": "^8.4.4",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "engines": {
